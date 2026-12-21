@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Room: View {
+    @ObservedObject var scenery=Scenery.shared
     @ObservedObject var studio: Studio
     @ObservedObject var attention: Attention
     @ObservedObject var journal: Journal
@@ -46,9 +47,10 @@ struct Room: View {
     private var catVisible:Bool {ids.contains(where:{[cStyle,aStyle][$0]==9})}
     private func describe(){
         guard cStyle==9,studio.connected else{return}
-        let menu=panel ? ["במה","משחקים","טלפון"][tab] : (gallery ? "בחירת דמות":voices ? "קולות":effects ? "אפקטים":feedMenu ? "אוכל":"סגור")
+        let menu=panel ? ["במה","משחקים","טלפון","סטודיו"][tab] : (gallery ? "בחירת דמות":voices ? "קולות":effects ? "אפקטים":feedMenu ? "אוכל":"סגור")
         let board=WorldMenu.games.firstIndex(of:currentGame).map{WorldMenu.titles[$0]} ?? "אין"
-        studio.call?.sceneEvent("נוף "+WorldMenu.places[world]+" · תפריט "+menu+" · משחק "+board+" · גוף "+(robot ? "רובוט":"רגיל")+" · שינוי נוף אוטומטי "+(autoScene ? "פעיל":"כבוי")+" · שיתוף תמונה "+(attention.sharing ? "כן":"לא"))
+        let place=scenery.label.isEmpty ? WorldMenu.places[world]:scenery.label
+        studio.call?.sceneEvent("נוף "+place+" · תפריט "+menu+" · משחק "+board+" · גוף "+(robot ? "רובוט":"רגיל")+" · שינוי נוף אוטומטי "+(autoScene ? "פעיל":"כבוי")+" · שיתוף תמונה "+(attention.sharing ? "כן":"לא"))
     }
     private func frame(){
         guard studio.connected,studio.mode==0,!studio.micMuted,!attention.blocksSpeech,Date().timeIntervalSince(lastImage)>14,let photo=attention.freshJPEG() else{return}
@@ -84,7 +86,7 @@ struct Room: View {
     private func listen(_ text:String,previous:String) {
         let line=text.lowercased()
         let cues=["חזרנו הביתה","עכשיו אנחנו בחלל","עברנו ליער","עברנו לחוף","יורד שלג"]
-        if autoScene,let index=cues.firstIndex(where:{line.contains($0) && !previous.contains($0)}) {world=index}
+        if scenery.pending.isEmpty,scenery.label.isEmpty,autoScene,let index=cues.firstIndex(where:{line.contains($0) && !previous.contains($0)}) {world=index}
         if magic,line.contains("עכשיו אני רובוט") && !previous.contains("עכשיו אני רובוט") {
             if !robot {
                 let id=UUID();automaticRobot=id;robot=true
@@ -104,6 +106,11 @@ struct Room: View {
         guard studio.ready,audible,!studio.singing,Date().timeIntervalSince(lastQuip)>10,!studio.busy,!studio.mic,!studio.muted,(studio.speaker == -1 || (studio.connected && studio.speaker == -2 && studio.volume<0.05)) else{return}
         lastQuip=Date()
         if !inCall || (studio.connected && !studio.micMuted && !attention.blocksSpeech) {studio.send(["aside":comment])}
+    }
+    private var sceneLabel:String {
+        if !scenery.pending.isEmpty {return "יוצר נוף · "+String(scenery.pending.prefix(35))}
+        if !scenery.notice.isEmpty {return "יצירת הנוף נכשלה · פתחו סטודיו"}
+        return scenery.label.isEmpty ? WorldMenu.places[world]:String(scenery.label.prefix(45))
     }
     private var stage:some View {
         Stage(ids:ids,styles:[cStyle,aStyle],level:studio.volume,speaker:studio.speaker,phrase:studio.phrase,busy:studio.busy,shape:studio.shape,live:inCall && studio.connected,pose:attention.pose,outfits:outfits,worldIndex:world,eating:eating,robot:robot,songJaw:studio.songJaw)
@@ -187,7 +194,7 @@ struct Room: View {
                     .overlay(alignment:.trailing){if catVisible {quickBar.padding(14)}}
                     .overlay(alignment:.bottomLeading){
                         if catVisible {
-                            Label(WorldMenu.places[world],systemImage:["sparkle","moon.stars","tree","sun.horizon","snowflake"][world])
+                            Label(sceneLabel,systemImage:["sparkle","moon.stars","tree","sun.horizon","snowflake"][world])
                                 .font(.system(size:12,weight:.medium)).foregroundStyle(.white.opacity(0.84))
                                 .padding(.horizontal,10).padding(.vertical,6).background(.black.opacity(0.42),in:Capsule())
                                 .padding(14).allowsHitTesting(false)
@@ -195,6 +202,7 @@ struct Room: View {
                     }
             }
         }.frame(minHeight:185)
+        .onChange(of:scenery.label){_,_ in describe()}
         .onChange(of:world){_,_ in describe()}
         .onChange(of:panel){_,_ in describe()}
         .onChange(of:robot){_,_ in describe()}

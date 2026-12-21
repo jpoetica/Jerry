@@ -12,6 +12,9 @@ struct Params {
     float4 speech; // rounding, closure, teeth, tongue
     float4 caress; // hand xy and eased stroke
     float4 vista;
+    float4 art;
+    float4 eyes;
+    float4 mouth;
     float4 costume; // gaze x, gaze y, thinking, energy
 };
 struct Dot {
@@ -347,7 +350,7 @@ float3 robot12(float2 p,float3 c,float t) {
     return c;
 }
 
-fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)]],texture2d<float> coat [[texture(0)]]) {
+fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)]],texture2d<float> coat [[texture(0)]],texture2d<float> backdrop [[texture(1)]]) {
     constexpr sampler sampleCoat(coord::normalized,address::clamp_to_zero,filter::linear);
     float2 p=in.plane,uv=in.uv;
     float time=u.screen.z;
@@ -357,6 +360,12 @@ fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)
     float2 mouth=float2(0,.185);
     uv=(p+float2(0,.058))/.81+.5;
     float2 d=(p-eye)/radius;
+    bool custom=u.art.y>.5;
+    float2 a=float2(-.138,-.047),b=float2(.128,-.038),m=float2(0,.185);
+    float2 col=b-a,row=m-a;
+    float2x2 inverseRig=float2x2(float2(row.y,-col.y),float2(-row.x,col.x))/(col.x*row.y-row.x*col.y);
+    float2x2 rig=float2x2(u.eyes.zw-u.eyes.xy,u.mouth.xy-u.eyes.xy)*inverseRig;
+    if(custom)uv=u.eyes.xy+rig*(p-a);
     float edge=length(d);
     float blink=smoothstep(.01,1.,u.pose.w);
     float2 direction=float2(u.motion.x,-u.motion.y);
@@ -365,6 +374,7 @@ fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)
     float4 texel=coat.sample(sampleCoat,uv);
     float3 color=texel.rgb;
     if(paper)color=floor(color*5.+.5)/5.;
+    if(custom && any(abs(uv-.5)>.5))texel.a=0.;
     if(edge<1.30) {
         float mask=1.-smoothstep(.93,1.28,edge);
         float curve=.16-.30*d.x*d.x-.25*u.caress.z*(1.-d.x*d.x);
@@ -372,9 +382,11 @@ fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)
         float eyelid=smoothstep(-.05,.025,abs(d.y-curve)-aperture);
         float2 lid=float2(d.x*radius.x/1.5,-radius.y*1.41+.39*radius.y*d.y);
         float3 fur=coat.sample(sampleCoat,(eye+float2(0,.058))/.81+.5+lid).rgb;
+        if(custom)fur=coat.sample(sampleCoat,u.eyes.xy+rig*(eye-a+lid)).rgb;
         if (!paper) {
             float2 under=float2(d.x*radius.x/1.5,radius.y*1.48+.32*radius.y*d.y);
             float3 low=coat.sample(sampleCoat,(eye+float2(0,.058))/.81+.5+under).rgb;
+            if(custom)low=coat.sample(sampleCoat,u.eyes.xy+rig*(eye-a+under)).rgb;
             fur=mix(fur,low,smoothstep(-.08,.12,d.y-curve));
         }
         float lashDist=abs(d.y-curve+aperture);
@@ -434,6 +446,8 @@ fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)
     color=mix(float3(.007,.017,.033),color,texel.a);
     float blend=smoothstep(.0,1.,u.vista.z);
     int first=int(u.vista.x),second=int(u.vista.y);
+    float3 foreground=color;
+    if(custom) color=mix(float3(.008,.017,.035),color,texel.a);
     if(second!=0 || (first!=0 && blend<1.)){
         float2 scene=(in.position.xy-.5*u.screen.xy)/u.screen.y;
         scene+=float2(.055*u.pose.x,.034*u.pose.y);
@@ -443,6 +457,7 @@ fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)
         float radius=length((p-float2(0,.021))*float2(.993,.993));
         float tuft=.013*(noise12(p*104.)-.5)+.011*(noise12(p*39.)-.5);
         float coatMask=texel.a;
+        if(custom)coatMask=texel.a;
         float3 sky=blend<1.?vista12(scene,first,time,color):color;
         sky=mix(sky,vista12(scene,second,time,color),blend);
         float fadeIn=mix(float(first!=0),float(second!=0),blend);
@@ -464,6 +479,18 @@ fragment half4 felineColor(Relief in [[stage_in]],constant Params& u [[buffer(0)
         color=mix(sky,color,coatMask);
         color+=fadeIn*glow*key*.106*exp(-abs(radius-.368)*14.);
         color*=1.-fadeIn*.27*smoothstep(.31,.65,length(scene*float2(.66,1.)));
+    }
+    if(u.art.x>0.) {
+        constexpr sampler bg(coord::normalized,address::clamp_to_edge,filter::linear);
+        float2 st=in.position.xy/u.screen.xy-.5;
+        float ratio=(u.screen.x/u.screen.y)*float(backdrop.get_height())/float(backdrop.get_width());
+        st*=min(float2(1.),float2(ratio,1./ratio))*.968;
+        st+=.5+u.pose.xy*.023;
+        float3 view=backdrop.sample(bg,st).rgb;
+        view*=.89-.33*dot(st-.5,st-.5);
+        float alpha=texel.a;
+        float3 light=backdrop.sample(bg,float2(.5,.28)).rgb;
+        color=mix(color,mix(view,foreground*(.90+.17*light),alpha),smoothstep(0.,1.,u.art.x));
     }
     if(!paper)color=wardrobe(p,color,u.costume,u.screen.z);
     if(!paper && u.vista.w>.001)color=mix(color,robot12(p,color,time),u.vista.w);

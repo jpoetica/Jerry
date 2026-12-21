@@ -76,12 +76,12 @@ struct WorldMenu:View {
     var body:some View {
         VStack(spacing:14){
             HStack {Image(systemName:"pawprint.fill").foregroundStyle(Finish.gold);Text("העולם של ג׳רי").font(.title3.weight(.semibold));Spacer()}
-            Picker("",selection:$tab){Text("במה").tag(0);Text("משחקים").tag(1);Text("טלפון").tag(2)}
+            Picker("",selection:$tab){Text("במה").tag(0);Text("משחקים").tag(1);Text("טלפון").tag(2);Text("סטודיו").tag(3)}
                 .labelsHidden().pickerStyle(.segmented)
             if tab==0 {
                 HStack(spacing:6){
                     ForEach(0..<5,id:\.self){ i in
-                        Button {place=i} label:{
+                        Button {Scenery.shared.clear();place=i} label:{
                             VStack(spacing:7){
                                 Image(systemName:["sparkles","moon.stars.fill","tree.fill","sun.horizon.fill","snowflake"][i]).font(.system(size:19))
                                 Text(Self.places[i]).font(.system(size:12,weight:.medium))
@@ -109,7 +109,7 @@ struct WorldMenu:View {
                 Button("בחירת חלון או מסך לשיתוף עם OpenAI…"){choose("share")}.disabled(!studio.connected)
                 Text("בשיחה חיה בלבד. תמונה כל כ־15 שניות. הסתירו מידע פרטי. פתיחת התפריט עוצרת את השיתוף.").font(.caption).foregroundStyle(.secondary)
                 Text("לחיצה או גרירה על הפנים מלטפת את ג׳רי").foregroundStyle(.secondary).font(.callout)
-            } else if tab==1 {
+            } else if tab==3 { SceneControls() } else if tab==1 {
                 LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:9) {
                     ForEach(Self.games.indices,id:\.self){i in
                         Button {choose(Self.games[i])} label:{GameTile(index:i)}.buttonStyle(KeyStyle()).accessibilityLabel(Self.titles[i])

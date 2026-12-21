@@ -12,6 +12,9 @@ struct PrismFrame {
     var speech=SIMD4<Float>.zero
     var caress=SIMD4<Float>.zero
     var vista=SIMD4<Float>.zero
+    var art=SIMD4<Float>.zero
+    var eyes=SIMD4<Float>.zero
+    var mouth=SIMD4<Float>.zero
     var costume=SIMD4<Float>.zero
 }
 
@@ -217,6 +220,18 @@ final class PrismRenderer:NSObject,MTKViewDelegate {
         frame.pose+=(goal-frame.pose)*(1-exp(-dt*(cat ? 7.9:12)))
         frame.pose.w=goal.w
         frame.screen=SIMD4(Float(size.width),Float(size.height),t,max(0.65,Float(min(size.height,size.width))/575))
+        let scene=Scenery.shared
+        let active=frame.simulation.x==9
+        let custom=active && scene.face != nil && scene.marks.count==3
+        let backdrop=active ? scene.sky:nil
+        let targetMix:Float=backdrop==nil ? 0:1
+        frame.art.x=targetMix==0 ? 0:min(1,frame.art.x+dt*(reduced ? 1000:2.6))
+        frame.art.y=custom ? 1:0
+        if custom {
+            let pts=scene.marks
+            frame.eyes=SIMD4(pts[0].x,pts[0].y,pts[1].x,pts[1].y)
+            frame.mouth=SIMD4(pts[2].x,pts[2].y,0,0)
+        }
         guard let compute=buffer.makeComputeCommandEncoder() else{return}
         compute.setComputePipelineState(solver)
         compute.setBytes(&frame,length:MemoryLayout<PrismFrame>.stride,index:0)
@@ -228,7 +243,8 @@ final class PrismRenderer:NSObject,MTKViewDelegate {
             encoder.setRenderPipelineState(relief)
             encoder.setVertexBytes(&frame,length:MemoryLayout<PrismFrame>.stride,index:0)
             encoder.setFragmentBytes(&frame,length:MemoryLayout<PrismFrame>.stride,index:0)
-            encoder.setFragmentTexture(image,index:0)
+            encoder.setFragmentTexture(custom ? scene.face:image,index:0)
+            encoder.setFragmentTexture(backdrop ?? image,index:1)
             encoder.drawIndexedPrimitives(type:.triangle,indexCount:320*192*6,indexType:.uint16,indexBuffer:mesh,indexBufferOffset:0)
         }
         encoder.setVertexBuffer(particles,offset:0,index:1)

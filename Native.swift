@@ -88,6 +88,9 @@ final class Studio:NSObject,ObservableObject,AVAudioPlayerDelegate {
         return mode==0 ? c : mode==1 ? a : c && a
     }
     func receiveUser(_ text:String){
+        let defaults=UserDefaults.standard
+        if ((mode != 1 && defaults.integer(forKey:"cStyle")==9) || (mode != 0 && defaults.integer(forKey:"aStyle")==9)),
+           let place=Scenery.destination(text){Scenery.shared.request(place)}
         if comedyOnly {journal.add("המשתמש",text)}
         else {journal.request(text)}
     }
